@@ -126,6 +126,11 @@ function createRouteFitTracker() {
     waypointsReordered: function() {
       fitSuppression = 'update';
     },
+    // Choosing another approach for a waypoint re-routes the same places, so
+    // the view stays put, as it does for a reorder. Nothing is geocoded.
+    waypointApproachChanged: function() {
+      routeRequestFromDrag = true;
+    },
     waypointPlaced: function() {
       fitSuppression = undefined;
       preserveViewDuringDrag = false;
