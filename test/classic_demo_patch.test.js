@@ -28,6 +28,17 @@ test('the build copies approaches.js into the classic source', () => {
   expect(copyLine).toContain('src/approaches.js');
 });
 
+test('the build copies waypoint_placement.js into the classic source', () => {
+  const copyLine = buildScript.split('\n').find(line => line.startsWith('cp ') && line.includes('$classic_source/src/'));
+  expect(copyLine).toContain('src/waypoint_placement.js');
+});
+
+test('classic map clicks carry an empty slot\'s approach to the new waypoint', () => {
+  expect(adds('src/index.js', "require('./waypoint_placement').approachForSlot")).toBe(true);
+  expect(adds('src/index.js', "require('./approaches')")).toBe(true);
+  expect(adds('src/index.js', 'approaches.setApproach(L.Routing.waypoint(latlng), approachForSlot(waypoints, action))')).toBe(true);
+});
+
 test('classic links parse and write ap', () => {
   expect(adds('src/links.js', "require('./approaches')")).toBe(true);
   expect(adds('src/links.js', 'ap: approaches.formatApproaches(options.waypoints)')).toBe(true);

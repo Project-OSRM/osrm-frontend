@@ -1,6 +1,15 @@
 --- a/src/index.js
 +++ b/src/index.js
-@@ -36,6 +36,8 @@
+@@ -9,6 +9,8 @@
+ geocoderPatches();
+ var LRM = require('leaflet-routing-machine');
+ var resolveWaypointSlot = require('./waypoint_placement').resolveWaypointSlot;
++var approachForSlot = require('./waypoint_placement').approachForSlot;
++var approaches = require('./approaches');
+ 
+ // Register app languages that LRM does not have built-in so LRM does not throw
+ // "No localization for language" when they are selected. We reuse English
+@@ -36,6 +38,8 @@
  var locate = require('leaflet.locatecontrol');
  var options = require('./lrm_options');
  var urlState = require('./url_state');
@@ -9,7 +18,7 @@
  var leafletOptions = require('./leaflet_options');
  var ls = require('local-storage');
  var tools = require('./tools');
-@@ -108,6 +110,8 @@
+@@ -108,6 +112,8 @@
      // Non-string or missing -> ignore URL layer and use default
      baselayer = leafletOptions.defaultState.layer;
    }
@@ -18,7 +27,7 @@
  } else {
    var storedLayerName = ls.get('layer');
    if (storedLayerName) {
-@@ -176,9 +180,10 @@
+@@ -176,9 +182,10 @@
  var bikeOverlayAutoActivated = _initResult.bikeOverlayAutoActivated;
  var map = L.map('map', {
    zoomControl: true,
@@ -30,7 +39,7 @@
  }).setView(mergedOptions.center, mergedOptions.zoom);
  
  // Pass basemap layers
-@@ -419,6 +424,11 @@
+@@ -419,6 +426,11 @@
  
  var router = (new L.Routing.OSRMv1(controlOptions));
  routerPatches.applyPatches(router);
@@ -42,7 +51,7 @@
  // Dragging routes continuously, and the public demo servers answer a burst of
  // that with 429s that LRM turns into a cleared route line. Back off the live
  // preview when the service starts refusing; the route on drag end still runs.
-@@ -498,7 +508,7 @@
+@@ -498,7 +510,7 @@
      // When applying a restored state we need to suppress emitting new history
      // entries from the event handlers in State (waypoint/map changes etc.).
      try {
@@ -51,7 +60,7 @@
  
        // Temporarily suppress history writes while applying the restored state
        try {
-@@ -535,6 +545,8 @@
+@@ -535,6 +547,8 @@
          }
        }
  
@@ -60,7 +69,7 @@
        // Apply profile/service selection
        if (parsed && parsed.profile !== undefined && parsed.profile !== null) {
          var profileIndex = parseInt(parsed.profile, 10);
-@@ -709,6 +721,7 @@
+@@ -709,6 +723,7 @@
  
  // Decides whether the next route or geocode result may move the map view
  var routeFitTracker = routeZoom.createRouteFitTracker();
@@ -68,7 +77,26 @@
  
  // Show pane when route is computed
  lrmControl.on('routesfound', function(e) {
-@@ -907,6 +920,11 @@
+@@ -840,13 +855,17 @@
+   addWaypoint(e);
+ });
+ function addWaypoint(evt) {
+-  var waypoint = evt && evt.latlng ? evt.latlng : evt;
++  var latlng = evt && evt.latlng ? evt.latlng : evt;
+   var waypoints = lrmControl.getWaypoints();
+   var modifierPressed = evt && evt.originalEvent && (evt.originalEvent.ctrlKey || evt.originalEvent.metaKey);
+ 
+   var action = resolveWaypointSlot(waypoints, modifierPressed);
+   if (action) {
+     routeFitTracker.waypointPlaced();
++    // A new waypoint rather than the bare LatLng, so the approach a /new/ link
++    // gave an empty slot survives LRM replacing it. Only the approach is
++    // carried over: the slot's name may be an address that failed to geocode.
++    var waypoint = approaches.setApproach(L.Routing.waypoint(latlng), approachForSlot(waypoints, action));
+     lrmControl.spliceWaypoints(action.index, action.deleteCount, waypoint);
+   }
+ }
+@@ -907,6 +926,11 @@
    };
    toolsControl.setRouteGeoJSON(routeGeoJSON);
  
@@ -80,7 +108,7 @@
    // Fit/pan: adjust the map view to the newly selected route
    var boundsCoordinates = routeZoom.getBoundsCoordinates(lrmControl && lrmControl._routes, route);
    if (boundsCoordinates.length === 0) {
-@@ -1006,5 +1024,15 @@
+@@ -1006,5 +1030,15 @@
  var createLocationFoundHandler = require('./location_handler');
  map.on('locationfound', createLocationFoundHandler(map, lrmControl));
  
