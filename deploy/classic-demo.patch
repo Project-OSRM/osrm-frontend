@@ -1,6 +1,13 @@
 --- a/src/index.js
 +++ b/src/index.js
-@@ -9,6 +9,8 @@
+@@ -3,12 +3,15 @@
+ var L = require('leaflet');
+ var routerPatches = require('./router_patches');
+ var routeThrottle = require('./route_throttle');
++var routeDragScheduler = require('./route_drag_scheduler');
+ var createGeocoder = require('./geocoder');
+ require('leaflet-control-geocoder');
+ var geocoderPatches = require('./geocoder_patches');
  geocoderPatches();
  var LRM = require('leaflet-routing-machine');
  var resolveWaypointSlot = require('./waypoint_placement').resolveWaypointSlot;
@@ -9,7 +16,7 @@
  
  // Register app languages that LRM does not have built-in so LRM does not throw
  // "No localization for language" when they are selected. We reuse English
-@@ -36,6 +38,8 @@
+@@ -36,6 +39,8 @@ L.Control.Locate = L.Control.Locate || {};
  var locate = require('leaflet.locatecontrol');
  var options = require('./lrm_options');
  var urlState = require('./url_state');
@@ -18,7 +25,7 @@
  var leafletOptions = require('./leaflet_options');
  var ls = require('local-storage');
  var tools = require('./tools');
-@@ -108,6 +112,8 @@
+@@ -108,6 +113,8 @@ if (parsedOptions && parsedOptions.layer) {
      // Non-string or missing -> ignore URL layer and use default
      baselayer = leafletOptions.defaultState.layer;
    }
@@ -27,7 +34,7 @@
  } else {
    var storedLayerName = ls.get('layer');
    if (storedLayerName) {
-@@ -176,9 +182,10 @@
+@@ -176,9 +183,10 @@ var layers = _initResult.layers;
  var bikeOverlayAutoActivated = _initResult.bikeOverlayAutoActivated;
  var map = L.map('map', {
    zoomControl: true,
@@ -39,7 +46,7 @@
  }).setView(mergedOptions.center, mergedOptions.zoom);
  
  // Pass basemap layers
-@@ -419,6 +426,11 @@
+@@ -419,6 +427,11 @@ controlOptions.profile = services[activeProfileIndex].profile;
  
  var router = (new L.Routing.OSRMv1(controlOptions));
  routerPatches.applyPatches(router);
@@ -51,7 +58,20 @@
  // Dragging routes continuously, and the public demo servers answer a burst of
  // that with 429s that LRM turns into a cleared route line. Back off the live
  // preview when the service starts refusing; the route on drag end still runs.
-@@ -498,7 +510,7 @@
+@@ -459,7 +472,11 @@ router._convertRoute = function(responseRoute) {
+ };
+ var lrmControl = L.Routing.control(Object.assign(controlOptions, {
+   router: router
+-})).addTo(map);
++}));
++// Drag previews are rate-limited to the public backend's one request per
++// second, and the drag-end route replaces any pending preview.
++routeDragScheduler.scheduleDragRequests(lrmControl);
++lrmControl.addTo(map);
+ 
+ // Workaround: Leaflet Routing Machine's itinerary adds a 'mousewheel' handler
+ // that stops propagation in some browsers, which can prevent the directions pane
+@@ -498,7 +515,7 @@ if (urlState && urlState.listen) {
      // When applying a restored state we need to suppress emitting new history
      // entries from the event handlers in State (waypoint/map changes etc.).
      try {
@@ -60,7 +80,7 @@
  
        // Temporarily suppress history writes while applying the restored state
        try {
-@@ -535,6 +547,8 @@
+@@ -535,6 +552,8 @@ if (urlState && urlState.listen) {
          }
        }
  
@@ -69,7 +89,7 @@
        // Apply profile/service selection
        if (parsed && parsed.profile !== undefined && parsed.profile !== null) {
          var profileIndex = parseInt(parsed.profile, 10);
-@@ -709,6 +723,7 @@
+@@ -709,6 +728,7 @@ if (routingContainer) {
  
  // Decides whether the next route or geocode result may move the map view
  var routeFitTracker = routeZoom.createRouteFitTracker();
@@ -77,7 +97,7 @@
  
  // Show pane when route is computed
  lrmControl.on('routesfound', function(e) {
-@@ -840,13 +855,17 @@
+@@ -840,13 +860,17 @@ map.on('click', function (e) {
    addWaypoint(e);
  });
  function addWaypoint(evt) {
@@ -96,7 +116,7 @@
      lrmControl.spliceWaypoints(action.index, action.deleteCount, waypoint);
    }
  }
-@@ -907,6 +926,11 @@
+@@ -907,6 +931,11 @@ lrmControl.on('routeselected', function(e) {
    };
    toolsControl.setRouteGeoJSON(routeGeoJSON);
  
@@ -108,7 +128,7 @@
    // Fit/pan: adjust the map view to the newly selected route
    var boundsCoordinates = routeZoom.getBoundsCoordinates(lrmControl && lrmControl._routes, route);
    if (boundsCoordinates.length === 0) {
-@@ -1006,5 +1030,15 @@
+@@ -1006,5 +1035,15 @@ locate.locate({
  var createLocationFoundHandler = require('./location_handler');
  map.on('locationfound', createLocationFoundHandler(map, lrmControl));
  

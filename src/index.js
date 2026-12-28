@@ -3,6 +3,7 @@
 var L = require('leaflet');
 var routerPatches = require('./router_patches');
 var routeThrottle = require('./route_throttle');
+var routeDragScheduler = require('./route_drag_scheduler');
 var createGeocoder = require('./geocoder');
 require('leaflet-control-geocoder');
 var geocoderPatches = require('./geocoder_patches');
@@ -480,7 +481,11 @@ router._convertRoute = function(responseRoute) {
 };
 var lrmControl = L.Routing.control(Object.assign(controlOptions, {
   router: router
-})).addTo(map);
+}));
+// Drag previews are rate-limited to the public backend's one request per
+// second, and the drag-end route replaces any pending preview.
+routeDragScheduler.scheduleDragRequests(lrmControl);
+lrmControl.addTo(map);
 
 // Workaround: Leaflet Routing Machine's itinerary adds a 'mousewheel' handler
 // that stops propagation in some browsers, which can prevent the directions pane

@@ -69,3 +69,9 @@ describe('missing-route connector styling', () => {
     });
   });
 });
+
+describe('drag preview request interval', () => {
+  test('does not schedule previews faster than the public backend one-second limit', () => {
+    expect(options.lrm.routeDragInterval).toBeGreaterThanOrEqual(1000);
+  });
+});
