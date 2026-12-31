@@ -4,6 +4,9 @@ This is the frontend served at https://map.project-osrm.org.
 This frontend builds heavily on top of [Leaflet Routing Machine](https://github.com/perliedman/leaflet-routing-machine).
 If you need a simple OSRM integration in your webpage, you should start from there.
 
+## Support the Project
+
+You can support OSRM through [GitHub Sponsors](https://github.com/sponsors/Project-OSRM) or [PayPal](https://www.paypal.me/DennisLuxen).
 
 ## Deploying the demo to GitHub Pages
 
