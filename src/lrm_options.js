@@ -59,10 +59,10 @@ module.exports = {
     createGeocoder: createGeocoder,
     showAlternatives: true,
     useZoomParameter: false,
-    // 200ms is five requests a second per drag, which the public demo servers
-    // rate-limit. Slower still feels live, and route_throttle backs off further
-    // if the service starts refusing anyway.
-    routeDragInterval: 500,
+    // LRM's built-in drag scheduler sends at this interval; route_drag_scheduler
+    // replaces it and keeps requests to the public demo servers at least one
+    // second apart. route_throttle backs off further if they start refusing.
+    routeDragInterval: 1000,
     collapsible: true
   },
   popup: {

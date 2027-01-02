@@ -33,6 +33,16 @@ test('the build copies waypoint_placement.js into the classic source', () => {
   expect(copyLine).toContain('src/waypoint_placement.js');
 });
 
+test('the build copies route_drag_scheduler.js into the classic source', () => {
+  const copyLine = buildScript.split('\n').find(line => line.startsWith('cp ') && line.includes('$classic_source/src/'));
+  expect(copyLine).toContain('src/route_drag_scheduler.js');
+});
+
+test('classic installs the drag request scheduler', () => {
+  expect(adds('src/index.js', "require('./route_drag_scheduler')")).toBe(true);
+  expect(adds('src/index.js', 'routeDragScheduler.scheduleDragRequests(lrmControl)')).toBe(true);
+});
+
 test('classic map clicks carry an empty slot\'s approach to the new waypoint', () => {
   expect(adds('src/index.js', "require('./waypoint_placement').approachForSlot")).toBe(true);
   expect(adds('src/index.js', "require('./approaches')")).toBe(true);
