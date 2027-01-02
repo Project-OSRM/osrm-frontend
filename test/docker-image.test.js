@@ -19,8 +19,11 @@ test('docker image serves the frontend with cache headers for versioned and unve
   // Build the image (allow larger stdout buffer)
   await exec(`docker build -f docker/Dockerfile -t ${IMAGE_TAG} .`, { timeout: 3 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
 
-  // Run detached with random host port published for exposed ports
-  const { stdout: runOut } = await exec(`docker run -d -P --name ${CONTAINER_NAME} ${IMAGE_TAG}`);
+  // Run detached with random host port published for exposed ports, as restricted
+  // as the image supports: no root user, no capabilities, no writable files but /tmp
+  const { stdout: runOut } = await exec(
+    `docker run -d -P --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -e OSRM_ZOOM=7 --name ${CONTAINER_NAME} ${IMAGE_TAG}`
+  );
   const containerId = runOut.trim();
 
   try {
@@ -73,6 +76,14 @@ test('docker image serves the frontend with cache headers for versioned and unve
       expect(await cacheControl(asset)).toBe('public, max-age=31536000, immutable');
     }
 
+    const { stdout: userId } = await exec(`docker exec ${containerId} id -u`);
+    expect(userId.trim()).not.toBe('0');
+
+    // The page must ask for the runtime configuration, and nginx must serve it
+    expect(html).toContain('<meta name="osrm-environment" content="docker">');
+    const config = await (await fetch(base + 'config.json')).json();
+    expect(config).toMatchObject({ OSRM_ENVIRONMENT: 'docker', OSRM_ZOOM: 7 });
+
     // Verify the HEALTHCHECK eventually reports healthy.
     // Healthcheck config: start-period=5s, interval=5s, timeout=3s, retries=3.
     // The first check runs after start-period, so "healthy" should appear
@@ -100,6 +111,24 @@ test('docker image serves the frontend with cache headers for versioned and unve
     }
 
     expect(healthy).toBe(true);
+
+    // A custom container command must not skip the runtime configuration. Without it, the
+    // client would send waypoints to public routing servers.
+    const shellContainerName = `${CONTAINER_NAME}-shell`;
+    try {
+      await execFile('docker', [
+        'run', '-d', '--name', shellContainerName,
+        '-e', 'OSRM_BACKEND=http://routing.internal:5000',
+        IMAGE_TAG, 'sh', '-c', 'exec nginx -g "daemon off;"'
+      ]);
+      const { stdout: shellConfig } = await execFile('docker', [
+        'exec', shellContainerName, 'sh', '-c',
+        'for i in $(seq 30); do wget -q -O - http://127.0.0.1:9966/config.json && exit; sleep 1; done; exit 1'
+      ]);
+      expect(JSON.parse(shellConfig).OSRM_BACKEND).toBe('http://routing.internal:5000');
+    } finally {
+      try { await exec(`docker rm -f ${shellContainerName}`); } catch (e) {}
+    }
   } finally {
     // Cleanup container and image
     try { await exec(`docker rm -f ${containerId}`); } catch (e) {}

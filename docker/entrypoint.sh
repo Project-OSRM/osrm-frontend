@@ -76,8 +76,9 @@ else
   MODES_JSON='[{"name":"driving","url":"https://router.project-osrm.org","path":"https://router.project-osrm.org/route/v1","profile":"driving","showEmissionsBadge":true},{"name":"bike","url":"https://routing.openstreetmap.de","path":"https://routing.openstreetmap.de/routed-bike/route/v1","profile":"bike"},{"name":"foot","url":"https://routing.openstreetmap.de","path":"https://routing.openstreetmap.de/routed-foot/route/v1","profile":"foot"}]'
 fi
 
-# Generate config.json with proper JSON escaping
-cat > /usr/share/nginx/html/config.json << EOF
+# Generate config.json with proper JSON escaping. The web root links to it in /tmp, so
+# the container can run as any user and with a read-only root filesystem.
+cat > /tmp/config.json << EOF
 {
   "OSRM_BACKEND": "$(escape_json "$CONFIG_BACKEND")",
   "OSRM_CENTER": "$(escape_json "$OSRM_CENTER")",
@@ -98,47 +99,5 @@ cat > /usr/share/nginx/html/config.json << EOF
 }
 EOF
 
-# Inject OSRM_ENVIRONMENT into index.html meta tag to signal client to load config.json
-if [ -f /usr/share/nginx/html/index.html ]; then
-  TMPFILE=$(mktemp) || TMPFILE=""
-  if [ -n "$TMPFILE" ]; then
-    # Clean up temp file on exit
-    trap 'rm -f "$TMPFILE"' EXIT
-
-    awk -v env="$OSRM_ENVIRONMENT" '{
-      if ($0 ~ /<meta name="osrm-environment"/) {
-        sub(/content="[^"]*"/, "content=\"" env "\"")
-      }
-      print
-    }' /usr/share/nginx/html/index.html > "$TMPFILE" || {
-      echo "Warning: failed to inject OSRM_ENVIRONMENT into index.html" >&2
-      rm -f "$TMPFILE"
-      trap - EXIT
-    }
-
-    if [ -f "$TMPFILE" ]; then
-      chmod 644 "$TMPFILE" || {
-        echo "Warning: chmod failed for $TMPFILE" >&2
-        rm -f "$TMPFILE"
-        trap - EXIT
-      }
-    fi
-
-    if [ -f "$TMPFILE" ]; then
-      mv "$TMPFILE" /usr/share/nginx/html/index.html || {
-        echo "Warning: failed to move $TMPFILE into place" >&2
-        rm -f "$TMPFILE"
-        trap - EXIT
-      }
-    fi
-  else
-    echo "Warning: failed to create temporary file for index.html patch" >&2
-  fi
-fi
-
-# Execute the default command (nginx) or any command passed to the container
-if [ "$#" -eq 0 ]; then
-  exec nginx -g "daemon off;"
-else
-  exec "$@"
-fi
+# Run the entrypoint of the nginx image with the container command
+exec /docker-entrypoint.sh "$@"

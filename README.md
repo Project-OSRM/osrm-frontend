@@ -209,6 +209,13 @@ In case Docker complains about not being able to connect to the Docker daemon ma
 sudo usermod -aG docker $USER
 ```
 
+The container runs as a non-root user and only writes to `/tmp`, so it also works with a read-only filesystem:
+
+```bash
+docker run -p 9966:9966 --read-only --tmpfs /tmp --cap-drop ALL \
+  ghcr.io/project-osrm/osrm-frontend:latest
+```
+
 To build the docker image locally:
 
 ```bash
