@@ -1,18 +1,12 @@
-/*
- * Integration test: build the docker image and verify it serves a page.
- * Skipped by default; enable with RUN_DOCKER_TESTS=1 to avoid CI/Docker requirements.
- */
-
 const util = require('util');
 const exec = util.promisify(require('child_process').exec);
 const execFile = util.promisify(require('child_process').execFile);
 
 const IMAGE_TAG = 'osrm-frontend:test-ci';
 const CONTAINER_NAME = `osrm-frontend-test-${Date.now()}`;
-// Run integration docker test by default (no gating flag).
 jest.setTimeout(5 * 60 * 1000);
 
-test('docker image serves a page (index.html)', async () => {
+test('docker image serves the frontend with cache headers for versioned and unversioned assets', async () => {
   // Skip when Docker is unavailable (e.g. local dev without Docker).
   // CI always has Docker, so this test runs there automatically.
   try {
@@ -53,6 +47,31 @@ test('docker image serves a page (index.html)', async () => {
     }
 
     expect(ok).toBe(true);
+
+    const base = `http://127.0.0.1:${port}/`;
+    const page = await fetch(base);
+    expect(page.headers.get('cache-control')).toContain('no-store');
+    const html = await page.text();
+    const assets = html.match(/(?:bundle\.js|css\/[\w.-]+\.css)\?v=[a-f0-9]+/g);
+    expect(assets).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^bundle\.js\?v=/), expect.stringMatching(/^css\/site\.css\?v=/)
+    ]));
+    const renderer = await fetch(base + 'vector.js');
+    const [worker] = (await renderer.text()).match(/assets\/maplibre-gl-worker-[\w-]+\.js/);
+
+    async function cacheControl(asset) {
+      const response = await fetch(base + asset, { method: 'HEAD' });
+      expect(response.status).toBe(200);
+      return response.headers.get('cache-control');
+    }
+
+    expect(await cacheControl('config.json')).toContain('no-store');
+    for (const asset of ['bundle.js', 'css/site.css', 'favicon.ico', 'vector.js?debug=1']) {
+      expect(await cacheControl(asset)).toBe('no-cache');
+    }
+    for (const asset of [...assets, 'vector.js?v=123', 'vector.css?v=123', worker]) {
+      expect(await cacheControl(asset)).toBe('public, max-age=31536000, immutable');
+    }
 
     // Verify the HEALTHCHECK eventually reports healthy.
     // Healthcheck config: start-period=5s, interval=5s, timeout=3s, retries=3.
