@@ -19,8 +19,11 @@ test('docker image serves the frontend with cache headers for versioned and unve
   // Build the image (allow larger stdout buffer)
   await exec(`docker build -f docker/Dockerfile -t ${IMAGE_TAG} .`, { timeout: 3 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
 
-  // Run detached with random host port published for exposed ports
-  const { stdout: runOut } = await exec(`docker run -d -P --name ${CONTAINER_NAME} ${IMAGE_TAG}`);
+  // Run detached with random host port published for exposed ports, as restricted
+  // as the image supports: no root user, no capabilities, no writable files but /tmp
+  const { stdout: runOut } = await exec(
+    `docker run -d -P --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -e OSRM_ZOOM=7 --name ${CONTAINER_NAME} ${IMAGE_TAG}`
+  );
   const containerId = runOut.trim();
 
   try {
@@ -72,6 +75,14 @@ test('docker image serves the frontend with cache headers for versioned and unve
     for (const asset of [...assets, 'vector.js?v=123', 'vector.css?v=123', worker]) {
       expect(await cacheControl(asset)).toBe('public, max-age=31536000, immutable');
     }
+
+    const { stdout: userId } = await exec(`docker exec ${containerId} id -u`);
+    expect(userId.trim()).not.toBe('0');
+
+    // The page must ask for the runtime configuration, and nginx must serve it
+    expect(html).toContain('<meta name="osrm-environment" content="docker">');
+    const config = await (await fetch(base + 'config.json')).json();
+    expect(config).toMatchObject({ OSRM_ENVIRONMENT: 'docker', OSRM_ZOOM: 7 });
 
     // Verify the HEALTHCHECK eventually reports healthy.
     // Healthcheck config: start-period=5s, interval=5s, timeout=3s, retries=3.

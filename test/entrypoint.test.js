@@ -7,25 +7,19 @@ const { execFileSync } = require('child_process');
 
 const entrypointPath = path.join(__dirname, '..', 'docker', 'entrypoint.sh');
 
-function generateConfig(envOverrides, options) {
-  options = options || {};
+function generateConfig(envOverrides) {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'osrm-entrypoint-'));
-  const outputDir = path.join(tempDir, 'usr', 'share', 'nginx', 'html');
+  const configPath = path.join(tempDir, 'config.json');
   const tempEntrypointPath = path.join(tempDir, 'entrypoint.sh');
 
-  fs.mkdirSync(outputDir, { recursive: true });
   fs.writeFileSync(
     tempEntrypointPath,
-    fs.readFileSync(entrypointPath, 'utf8').replaceAll('/usr/share/nginx/html', outputDir)
+    fs.readFileSync(entrypointPath, 'utf8').replaceAll('/tmp/config.json', configPath)
   );
   fs.chmodSync(tempEntrypointPath, 0o755);
 
-  if (options.indexHtml) {
-    fs.writeFileSync(path.join(outputDir, 'index.html'), options.indexHtml, 'utf8');
-  }
-
   try {
-    execFileSync(tempEntrypointPath, ['true'], {
+    execFileSync(tempEntrypointPath, {
       env: {
         ...process.env,
         ...envOverrides
@@ -33,19 +27,7 @@ function generateConfig(envOverrides, options) {
       stdio: 'pipe'
     });
 
-    const config = JSON.parse(fs.readFileSync(path.join(outputDir, 'config.json'), 'utf8'));
-
-    if (options.indexHtml) {
-      let rewritten = null;
-      try {
-        rewritten = fs.readFileSync(path.join(outputDir, 'index.html'), 'utf8');
-      } catch (e) {
-        // ignore
-      }
-      return { config: config, indexHtml: rewritten };
-    }
-
-    return config;
+    return JSON.parse(fs.readFileSync(configPath, 'utf8'));
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
