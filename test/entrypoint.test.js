@@ -14,12 +14,14 @@ function generateConfig(envOverrides) {
 
   fs.writeFileSync(
     tempEntrypointPath,
-    fs.readFileSync(entrypointPath, 'utf8').replaceAll('/tmp/config.json', configPath)
+    fs.readFileSync(entrypointPath, 'utf8')
+      .replaceAll('/tmp/config.json', configPath)
+      .replace('exec /docker-entrypoint.sh', 'exec')
   );
   fs.chmodSync(tempEntrypointPath, 0o755);
 
   try {
-    execFileSync(tempEntrypointPath, {
+    execFileSync(tempEntrypointPath, ['true'], {
       env: {
         ...process.env,
         ...envOverrides

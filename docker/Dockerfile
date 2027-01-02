@@ -44,12 +44,16 @@ ENV OSRM_ENVIRONMENT=docker \
     OSRM_PROFILES=driving,bike,foot
 
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
-# The entrypoint of the nginx image runs the scripts in this directory before nginx starts
-COPY --chmod=755 docker/entrypoint.sh /docker-entrypoint.d/40-osrm-config.sh
+# Writes config.json for any container command, then runs the entrypoint of the nginx image
+COPY --chmod=755 docker/entrypoint.sh /osrm-entrypoint.sh
 
 # Vite outputs dist/ with all static assets; copy to nginx web root
 COPY --from=build /app/dist/ /usr/share/nginx/html/
 
 EXPOSE 9966
+# Without config.json the client falls back to public routing servers, so check its content:
+# nginx answers requests for missing files with index.html and status 200
 HEALTHCHECK --interval=5s --timeout=3s --start-period=5s --retries=3 \
-    CMD wget -q -O /dev/null http://127.0.0.1:9966/ || exit 1
+    CMD wget -q -O - http://127.0.0.1:9966/config.json | grep -q '"OSRM_BACKEND"' || exit 1
+ENTRYPOINT ["/osrm-entrypoint.sh"]
+CMD ["nginx", "-g", "daemon off;"]

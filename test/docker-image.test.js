@@ -111,6 +111,24 @@ test('docker image serves the frontend with cache headers for versioned and unve
     }
 
     expect(healthy).toBe(true);
+
+    // A custom container command must not skip the runtime configuration. Without it, the
+    // client would send waypoints to public routing servers.
+    const shellContainerName = `${CONTAINER_NAME}-shell`;
+    try {
+      await execFile('docker', [
+        'run', '-d', '--name', shellContainerName,
+        '-e', 'OSRM_BACKEND=http://routing.internal:5000',
+        IMAGE_TAG, 'sh', '-c', 'exec nginx -g "daemon off;"'
+      ]);
+      const { stdout: shellConfig } = await execFile('docker', [
+        'exec', shellContainerName, 'sh', '-c',
+        'for i in $(seq 30); do wget -q -O - http://127.0.0.1:9966/config.json && exit; sleep 1; done; exit 1'
+      ]);
+      expect(JSON.parse(shellConfig).OSRM_BACKEND).toBe('http://routing.internal:5000');
+    } finally {
+      try { await exec(`docker rm -f ${shellContainerName}`); } catch (e) {}
+    }
   } finally {
     // Cleanup container and image
     try { await exec(`docker rm -f ${containerId}`); } catch (e) {}

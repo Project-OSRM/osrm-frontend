@@ -98,3 +98,6 @@ cat > /tmp/config.json << EOF
   "OSRM_MODES": "$(escape_json "$MODES_JSON")"
 }
 EOF
+
+# Run the entrypoint of the nginx image with the container command
+exec /docker-entrypoint.sh "$@"
